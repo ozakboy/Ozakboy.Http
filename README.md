@@ -134,7 +134,14 @@ var policy = RetryPolicy.Default with
 };
 ```
 
-When the attempts run out on a failure that *was* worth retrying, the error handed back is re-labelled `ErrorCategory.Exhausted`: the code and message are kept, but `IsTransient` turns false, so the caller's own retry layer does not multiply the same fault by another round.
+The result after the last attempt fails depends on how that attempt failed.
+
+- **Transport failure.** A network error or a single-attempt timeout reaches the retry handler as an exception. If the failure was worth retrying, the handler re-labels the error as `ErrorCategory.Exhausted`. The code and message stay the same. `IsTransient` becomes false, and the error carries the attempt count in `HttpErrorDataKeys.Attempts`. The caller must not retry this error again.
+- **Non-2xx status code.** The handler does not return a status-code failure as an error. `SendAsync` returns the last real response. A result facade such as `SendForStringAsync` returns an error that keeps its original category. A 503 stays `Unavailable` and a 429 stays `RateLimited`. `IsTransient` stays true, and the `Retry-After` data stays on the error. This error is not `Exhausted` and has no `attempts` data.
+- **Failure not worth retrying.** The handler does not change it. It keeps its original category.
+- **Request sent only once.** The handler sends the request one time when `MaxAttempts` is 1 or when the request is not retryable. A request is not retryable when it is declared `RequestIdempotency.NonIdempotent`. An undeclared request is also not retryable when its method is not GET, HEAD, OPTIONS, or TRACE (for example POST). To allow retries, declare the request with `AsIdempotent()` (`RequestIdempotency.Idempotent`). A request sent once is never marked `Exhausted`.
+
+If the caller has its own retry layer, the caller must prevent doubled retries. When the pipeline retry is on, do not resend a status-code failure only because `IsTransient` is true.
 
 Timeouts come in two layers: `AttemptTimeout` bounds one attempt, `OverallTimeout` bounds the whole exchange including backoff waits. The attempt clock starts only once the rate-limit permit is held: it measures how long the peer takes to answer, not how long the request queued. Otherwise, with Binance's default 10-second attempt bound shorter than the limiter's 30-second ceiling, any request that queued past 10 seconds would time out and be retried at the back of the queue. The overall bound still covers the queue.
 

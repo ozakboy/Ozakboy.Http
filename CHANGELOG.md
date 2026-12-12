@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-13
+
+Documentation fix only. **The program behaviour has not changed.**
+
+僅修正文件。**程式行為沒有任何改變。**
+
+### Fixed
+
+- **README no longer says every exhausted retry becomes `ErrorCategory.Exhausted`.** The description covered only
+  the exception path, meaning transport failures such as a network error or a single-attempt timeout. The status
+  code path was missing. When the attempts run out on a non-2xx status code, `SendAsync` returns the last real
+  response, and result facades such as `SendForStringAsync` return an error that keeps its original category
+  (503 stays `Unavailable`, 429 stays `RateLimited`), `IsTransient` stays true, and the `Retry-After` data is kept.
+  Such an error is not `Exhausted` and carries no `attempts` data. This matches the 0.2.0 design, which returns the
+  real response because it is worth more than a synthesised error. The README now describes the actual behaviour
+  and warns callers with their own retry layer to avoid stacking retries.
+  README 對「重試用盡就標成 `ErrorCategory.Exhausted`」的描述漏了狀態碼路徑:原描述只涵蓋例外路徑(網路錯誤、
+  單次嘗試逾時等傳輸層失敗)。非 2xx 狀態碼用盡時,`SendAsync` 交還最後一個真實回應;`SendForStringAsync` 等
+  Result 門面回傳的錯誤保留原分類(503 仍是 `Unavailable`、429 仍是 `RateLimited`)、`IsTransient` 仍是 true、
+  `Retry-After` 資料也保留,不會標成 `Exhausted`,也沒有 `attempts` 資料。這與 0.2.0 的設計一致(真實回應比合成錯誤
+  有用)。README 已改為照實描述,並提醒自己另有重試層的呼叫端避免重試疊加。
+
 ## [0.3.4] - 2026-10-19
 
 An unsuccessful response is no longer a warning by default. It is logged at Information, except 5xx, 429 and 418,
@@ -533,7 +555,8 @@ dependency graph. Written for an automated trading engine, but nothing about tra
   the third-party `Polly.Core`.
   刻意排除 `Microsoft.Extensions.Http.Resilience`(遞移相依第三方的 `Polly.Core`)。
 
-[Unreleased]: https://github.com/ozakboy/Ozakboy.Http/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/ozakboy/Ozakboy.Http/compare/v0.3.5...HEAD
+[0.3.5]: https://github.com/ozakboy/Ozakboy.Http/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/ozakboy/Ozakboy.Http/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/ozakboy/Ozakboy.Http/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/ozakboy/Ozakboy.Http/compare/v0.3.1...v0.3.2

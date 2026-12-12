@@ -134,7 +134,14 @@ var policy = RetryPolicy.Default with
 };
 ```
 
-本來值得重試、但次數已經用盡的失敗,交回去時會改標成 `ErrorCategory.Exhausted`:代碼與訊息保留,但 `IsTransient` 變成 false —— 呼叫端自己的重試層才不會把同一個故障再乘一輪。
+最後一次嘗試失敗後交回的結果,取決於那次嘗試是怎麼失敗的。
+
+- **傳輸層失敗。** 網路錯誤、單次嘗試逾時等會以例外的形式抵達重試處理器。若這類失敗本來值得重試,處理器會把錯誤改標成 `ErrorCategory.Exhausted`:代碼與訊息保留,`IsTransient` 變成 false,並在 `HttpErrorDataKeys.Attempts` 帶上嘗試次數。呼叫端不該再重試這個錯誤。
+- **非 2xx 狀態碼。** 處理器不會把狀態碼失敗當成錯誤交回。`SendAsync` 交還最後一個真實回應。`SendForStringAsync` 這類 Result 門面回傳的錯誤保留原本的分類:503 仍是 `Unavailable`、429 仍是 `RateLimited`,`IsTransient` 仍是 true,`Retry-After` 資料也保留在錯誤上。這種錯誤不會標成 `Exhausted`,也沒有 `attempts` 資料。
+- **本來就不值得重試的失敗。** 處理器不做任何更動,維持原本的分類。
+- **只送一次的請求。** `MaxAttempts` 為 1,或請求不可重試時,處理器只送出一次。標成 `RequestIdempotency.NonIdempotent` 的請求不可重試;未宣告冪等性、且方法不是 GET、HEAD、OPTIONS、TRACE 的請求(例如 POST)也不可重試。要允許重試,請用 `AsIdempotent()`(`RequestIdempotency.Idempotent`)宣告。只送一次的請求不會被標成 `Exhausted`。
+
+呼叫端若自己外層另有重試層,必須自行避免重試疊加。管線重試已啟用時,不要只因為 `IsTransient` 是 true 就對狀態碼失敗再重送一輪。
 
 逾時分兩層:`AttemptTimeout` 管單次嘗試,`OverallTimeout` 管含退避等待在內的整趟請求。單次嘗試的計時從拿到限流許可才開始 —— 它量的是「對方多久沒回應」,不是「本地排了多久隊」。否則幣安預設 10 秒的單次上限短於限流器 30 秒的等待上限,排隊超過 10 秒的請求就會逾時、被重試、重新排到隊伍最後面。整體上限仍然涵蓋排隊。
 
